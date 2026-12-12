@@ -60,6 +60,172 @@ def register_sqlite_math_functions(engine) -> None:
         dbapi_connection.create_function("radians", 1, math.radians)
 
 
+async def _seed_session_factory(session_factory) -> Dict[str, Any]:
+    async with session_factory() as session:
+        admin_user = Admin(
+            name="System Admin",
+            email=TEST_ADMIN_EMAIL,
+            password_hash=PREHASHED_TEST_PASSWORD,
+        )
+        farmer_user = Farmer(
+            id=uuid.uuid4(),
+            name="Ramesh Kumar",
+            mobile="9876543210",
+            email="farmer@agriconnect.com",
+            password_hash=PREHASHED_TEST_PASSWORD,
+            farm_name="Green Valley Organic Farm",
+            farm_address="Plot 14, Baramati Road",
+            village="Baramati",
+            district="Pune",
+            state="Maharashtra",
+            pincode="413102",
+            latitude=18.1517,
+            longitude=74.5777,
+            aadhaar_number="123456789012",
+            bank_account="9182736455",
+            ifsc_code="SBIN0001234",
+            upi_id="ramesh@upi",
+            is_approved=True,
+            is_active=True,
+        )
+        customer_user = Customer(
+            id=uuid.uuid4(),
+            name="Anita Sharma",
+            phone="9876500001",
+            email="customer@agriconnect.com",
+            password_hash=PREHASHED_TEST_PASSWORD,
+            address="Flat 402, Kothrud, Pune",
+            pincode="411038",
+            latitude=18.5074,
+            longitude=73.8077,
+            is_active=True,
+        )
+        cat_veg = Category(name="Vegetables", icon="🥬", slug="vegetables")
+        cat_fruit = Category(name="Fruits", icon="🍎", slug="fruits")
+        cat_grain = Category(name="Grains", icon="🌾", slug="grains")
+        cat_dairy = Category(name="Dairy", icon="🥛", slug="dairy")
+        session.add_all([admin_user, farmer_user, customer_user, cat_veg, cat_fruit, cat_grain, cat_dairy])
+        await session.flush()
+
+        prod_tomato = Product(
+            id=uuid.uuid4(),
+            farmer_id=farmer_user.id,
+            category_id=cat_veg.id,
+            name="Organic Red Tomatoes",
+            description="Fresh vine-ripened tomatoes harvested daily",
+            is_organic=True,
+            quantity=1.0,
+            unit="kg",
+            price_per_unit=Decimal("45.00"),
+            stock_available=Decimal("120.00"),
+            delivery_radius_km=50,
+            latitude=18.1517,
+            longitude=74.5777,
+            is_active=True,
+            is_approved=True,
+        )
+        prod_mango = Product(
+            id=uuid.uuid4(),
+            farmer_id=farmer_user.id,
+            category_id=cat_fruit.id,
+            name="Alphonso Mangoes",
+            description="Naturally ripened Ratnagiri mangoes",
+            is_organic=True,
+            quantity=1.0,
+            unit="kg",
+            price_per_unit=Decimal("280.00"),
+            stock_available=Decimal("60.00"),
+            delivery_radius_km=50,
+            latitude=18.1517,
+            longitude=74.5777,
+            is_active=True,
+            is_approved=True,
+        )
+        session.add_all([prod_tomato, prod_mango])
+        await session.flush()
+
+        order = Order(
+            id=uuid.uuid4(),
+            customer_id=customer_user.id,
+            total_amount=Decimal("450.00"),
+            delivery_charge=Decimal("30.00"),
+            gst_amount=Decimal("22.50"),
+            discount_amount=Decimal("0.00"),
+            final_amount=Decimal("502.50"),
+            delivery_address="Flat 402, Kothrud, Pune",
+            delivery_latitude=18.5074,
+            delivery_longitude=73.8077,
+            status=OrderStatus.PREPARING,
+            payment_status=PaymentStatus.SUCCESS,
+        )
+        session.add(order)
+        await session.flush()
+
+        order_item = OrderItem(
+            id=uuid.uuid4(),
+            order_id=order.id,
+            product_id=prod_tomato.id,
+            farmer_id=farmer_user.id,
+            quantity=Decimal("10.00"),
+            unit_price=Decimal("45.00"),
+            subtotal=Decimal("450.00"),
+        )
+        payment = Payment(
+            id=uuid.uuid4(),
+            order_id=order.id,
+            razorpay_order_id="order_seed_001",
+            razorpay_payment_id="pay_seed_001",
+            method=PaymentMethod.UPI,
+            amount=Decimal("502.50"),
+            status=PaymentStatusEnum.SUCCESS,
+            paid_at=datetime.now(timezone.utc),
+        )
+        session.add_all([order_item, payment])
+        await session.commit()
+
+        return {
+            "admin_id": admin_user.id,
+            "farmer_id": farmer_user.id,
+            "customer_id": customer_user.id,
+            "category_ids": [cat_veg.id, cat_fruit.id, cat_grain.id, cat_dairy.id],
+            "product_ids": [prod_tomato.id, prod_mango.id],
+            "order_id": order.id,
+            "payment_id": payment.id,
+            "farmer_token": create_access_token({"sub": str(farmer_user.id), "role": "farmer"}),
+            "customer_token": create_access_token({"sub": str(customer_user.id), "role": "customer"}),
+            "admin_token": create_access_token({"sub": str(admin_user.id), "role": "admin"}),
+        }
+
+
+def seed_standalone_db(db_path: Path) -> None:
+    """Create and seed an isolated SQLite DB without altering FastAPI dependency overrides."""
+    async def _seed():
+        engine = create_async_engine(
+            f"sqlite+aiosqlite:///{db_path}",
+            connect_args={"check_same_thread": False},
+        )
+        register_sqlite_math_functions(engine)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            session_factory = async_sessionmaker(
+                bind=engine,
+                class_=AsyncSession,
+                expire_on_commit=False,
+                autoflush=False,
+                autocommit=False,
+            )
+            await _seed_session_factory(session_factory)
+        finally:
+            await engine.dispose()
+
+    loop = asyncio.new_event_loop()
+    try:
+        loop.run_until_complete(_seed())
+    finally:
+        loop.close()
+
+
 @asynccontextmanager
 async def create_isolated_env(db_path: Path, seed: bool = True) -> AsyncIterator[Dict[str, Any]]:
     engine = create_async_engine(
@@ -90,142 +256,7 @@ async def create_isolated_env(db_path: Path, seed: bool = True) -> AsyncIterator
             finally:
                 await session.close()
 
-    seeded: Dict[str, Any] = {}
-    if seed:
-        async with session_factory() as session:
-            admin_user = Admin(
-                name="System Admin",
-                email=TEST_ADMIN_EMAIL,
-                password_hash=PREHASHED_TEST_PASSWORD,
-            )
-            farmer_user = Farmer(
-                id=uuid.uuid4(),
-                name="Ramesh Kumar",
-                mobile="9876543210",
-                email="farmer@agriconnect.com",
-                password_hash=PREHASHED_TEST_PASSWORD,
-                farm_name="Green Valley Organic Farm",
-                farm_address="Plot 14, Baramati Road",
-                village="Baramati",
-                district="Pune",
-                state="Maharashtra",
-                pincode="413102",
-                latitude=18.1517,
-                longitude=74.5777,
-                aadhaar_number="123456789012",
-                bank_account="9182736455",
-                ifsc_code="SBIN0001234",
-                upi_id="ramesh@upi",
-                is_approved=True,
-                is_active=True,
-            )
-            customer_user = Customer(
-                id=uuid.uuid4(),
-                name="Anita Sharma",
-                phone="9876500001",
-                email="customer@agriconnect.com",
-                password_hash=PREHASHED_TEST_PASSWORD,
-                address="Flat 402, Kothrud, Pune",
-                pincode="411038",
-                latitude=18.5074,
-                longitude=73.8077,
-                is_active=True,
-            )
-            cat_veg = Category(name="Vegetables", icon="🥬", slug="vegetables")
-            cat_fruit = Category(name="Fruits", icon="🍎", slug="fruits")
-            cat_grain = Category(name="Grains", icon="🌾", slug="grains")
-            cat_dairy = Category(name="Dairy", icon="🥛", slug="dairy")
-            session.add_all([admin_user, farmer_user, customer_user, cat_veg, cat_fruit, cat_grain, cat_dairy])
-            await session.flush()
-
-            prod_tomato = Product(
-                id=uuid.uuid4(),
-                farmer_id=farmer_user.id,
-                category_id=cat_veg.id,
-                name="Organic Red Tomatoes",
-                description="Fresh vine-ripened tomatoes harvested daily",
-                is_organic=True,
-                quantity=1.0,
-                unit="kg",
-                price_per_unit=Decimal("45.00"),
-                stock_available=Decimal("120.00"),
-                delivery_radius_km=50,
-                latitude=18.1517,
-                longitude=74.5777,
-                is_active=True,
-                is_approved=True,
-            )
-            prod_mango = Product(
-                id=uuid.uuid4(),
-                farmer_id=farmer_user.id,
-                category_id=cat_fruit.id,
-                name="Alphonso Mangoes",
-                description="Naturally ripened Ratnagiri mangoes",
-                is_organic=True,
-                quantity=1.0,
-                unit="kg",
-                price_per_unit=Decimal("280.00"),
-                stock_available=Decimal("60.00"),
-                delivery_radius_km=50,
-                latitude=18.1517,
-                longitude=74.5777,
-                is_active=True,
-                is_approved=True,
-            )
-            session.add_all([prod_tomato, prod_mango])
-            await session.flush()
-
-            order = Order(
-                id=uuid.uuid4(),
-                customer_id=customer_user.id,
-                total_amount=Decimal("450.00"),
-                delivery_charge=Decimal("30.00"),
-                gst_amount=Decimal("22.50"),
-                discount_amount=Decimal("0.00"),
-                final_amount=Decimal("502.50"),
-                delivery_address="Flat 402, Kothrud, Pune",
-                delivery_latitude=18.5074,
-                delivery_longitude=73.8077,
-                status=OrderStatus.PREPARING,
-                payment_status=PaymentStatus.SUCCESS,
-            )
-            session.add(order)
-            await session.flush()
-
-            order_item = OrderItem(
-                id=uuid.uuid4(),
-                order_id=order.id,
-                product_id=prod_tomato.id,
-                farmer_id=farmer_user.id,
-                quantity=Decimal("10.00"),
-                unit_price=Decimal("45.00"),
-                subtotal=Decimal("450.00"),
-            )
-            payment = Payment(
-                id=uuid.uuid4(),
-                order_id=order.id,
-                razorpay_order_id="order_seed_001",
-                razorpay_payment_id="pay_seed_001",
-                method=PaymentMethod.UPI,
-                amount=Decimal("502.50"),
-                status=PaymentStatusEnum.SUCCESS,
-                paid_at=datetime.now(timezone.utc),
-            )
-            session.add_all([order_item, payment])
-            await session.commit()
-
-            seeded = {
-                "admin_id": admin_user.id,
-                "farmer_id": farmer_user.id,
-                "customer_id": customer_user.id,
-                "category_ids": [cat_veg.id, cat_fruit.id, cat_grain.id, cat_dairy.id],
-                "product_ids": [prod_tomato.id, prod_mango.id],
-                "order_id": order.id,
-                "payment_id": payment.id,
-                "farmer_token": create_access_token({"sub": str(farmer_user.id), "role": "farmer"}),
-                "customer_token": create_access_token({"sub": str(customer_user.id), "role": "customer"}),
-                "admin_token": create_access_token({"sub": str(admin_user.id), "role": "admin"}),
-            }
+    seeded: Dict[str, Any] = await _seed_session_factory(session_factory) if seed else {}
 
     app.dependency_overrides[get_db] = override_get_db
     try:

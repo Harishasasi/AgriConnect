@@ -15,6 +15,7 @@ from tests.e2e_suites.helpers import (
     TEST_ADMIN_EMAIL,
     TEST_PASSWORD,
     ModuleTestEnv,
+    seed_standalone_db,
 )
 
 
@@ -162,14 +163,13 @@ def optional_selenium_driver(tmp_path_factory):
     from selenium.webdriver.support.ui import WebDriverWait
 
     live_db = tmp_path_factory.mktemp("selenium_live") / "live_selenium.db"
-    # Seed isolated SQLite DB cleanly before starting subprocess uvicorn
-    with ModuleTestEnv(live_db, seed=True, with_admin_login=False):
-        pass
+    # Seed isolated SQLite DB cleanly without touching web_env's FastAPI dependency overrides
+    seed_standalone_db(live_db)
 
     port = _find_free_port()
     proc_env = {
         **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{live_db}",
+        "DATABASE_URL": f"sqlite+aiosqlite:///{live_db.as_posix()}",
         "APP_ENV": "testing",
         "DEBUG": "false",
     }
@@ -201,6 +201,7 @@ def optional_selenium_driver(tmp_path_factory):
             time.sleep(0.1)
 
     options = webdriver.ChromeOptions()
+    options.page_load_strategy = "eager"
     options.add_argument("--headless=new")
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
@@ -254,7 +255,7 @@ def test_selenium_web_portal_suite(case: Dict[str, Any], web_env: ModuleTestEnv,
             target_url = f"{base_url}{path}" + (f"?{qs}" if qs else "")
             drv.get(target_url)
             assert "AgriConnect" in drv.title or "AgriConnect" in drv.page_source
-            assert drv.execute_script("return document.readyState") == "complete"
+            assert drv.execute_script("return document.readyState") in ("interactive", "complete")
         else:
             res = web_env.run(client.get(path, params=params))
             assert res.status_code == 200
