@@ -6,6 +6,7 @@ on:
 
 env:
   PYTHON_VERSION: "3.12"
+  PYTHONPATH: "."
   DATABASE_URL: "sqlite+aiosqlite:///./ci_test.db"
   REDIS_URL: "redis://localhost:6379"
   SECRET_KEY: "ci-agriconnect-test-secret-key-minimum-32-chars"
@@ -33,7 +34,8 @@ jobs:
         env:
           ENABLE_SELENIUM: "1"
         run: |
-          pytest tests/e2e_suites/test_01_selenium_web.py \
+          google-chrome --version || chromium --version || true
+          python -m pytest tests/e2e_suites/test_01_selenium_web.py \
             --excel-report=reports/selenium-web-report.xlsx \
             --suite-name="Selenium Web Tests" \
             -q
@@ -61,7 +63,7 @@ jobs:
       - name: Run 500 Appium Android Tests & Generate Excel Report
         working-directory: agriconnect-backend
         run: |
-          pytest tests/e2e_suites/test_02_appium_android.py \
+          python -m pytest tests/e2e_suites/test_02_appium_android.py \
             --excel-report=reports/appium-android-report.xlsx \
             --suite-name="Appium Android Tests" \
             -q
@@ -89,8 +91,8 @@ jobs:
       - name: Run Existing Core Suite & 500 Unit API Tests
         working-directory: agriconnect-backend
         run: |
-          pytest tests/test_auth.py tests/test_admin_customers.py tests/test_admin_products.py tests/test_admin_payments.py -q
-          pytest tests/e2e_suites/test_03_unit_api.py \
+          python -m pytest tests/test_auth.py tests/test_admin_customers.py tests/test_admin_products.py tests/test_admin_payments.py -q
+          python -m pytest tests/e2e_suites/test_03_unit_api.py \
             --excel-report=reports/unit-test-report.xlsx \
             --suite-name="Unit API Tests" \
             -q
@@ -118,7 +120,7 @@ jobs:
       - name: Run 500 Validation Tests & Generate Excel Report
         working-directory: agriconnect-backend
         run: |
-          pytest tests/e2e_suites/test_04_validation.py \
+          python -m pytest tests/e2e_suites/test_04_validation.py \
             --excel-report=reports/validation-test-report.xlsx \
             --suite-name="Validation Tests" \
             -q
@@ -146,7 +148,7 @@ jobs:
       - name: Run 500 Deployment Status Tests & Generate Excel Report
         working-directory: agriconnect-backend
         run: |
-          pytest tests/e2e_suites/test_05_deployment_status.py \
+          python -m pytest tests/e2e_suites/test_05_deployment_status.py \
             --excel-report=reports/deployment-test-report.xlsx \
             --suite-name="Deployment Status Tests" \
             -q
@@ -174,7 +176,7 @@ jobs:
       - name: Run 500 Load Performance Tests & Generate Excel Report
         working-directory: agriconnect-backend
         run: |
-          pytest tests/e2e_suites/test_06_load_performance.py \
+          python -m pytest tests/e2e_suites/test_06_load_performance.py \
             --excel-report=reports/load-test-report.xlsx \
             --suite-name="Load Performance Tests" \
             -q
@@ -202,7 +204,7 @@ jobs:
       - name: Run 500 Vulnerability Tests & Generate Excel Report
         working-directory: agriconnect-backend
         run: |
-          pytest tests/e2e_suites/test_07_vulnerability.py \
+          python -m pytest tests/e2e_suites/test_07_vulnerability.py \
             --excel-report=reports/vulnerability-test-report.xlsx \
             --suite-name="Vulnerability Tests" \
             -q
@@ -230,7 +232,7 @@ jobs:
       - name: Run 500 Full E2E Tests & Generate Excel Report
         working-directory: agriconnect-backend
         run: |
-          pytest tests/e2e_suites/test_08_full_e2e.py \
+          python -m pytest tests/e2e_suites/test_08_full_e2e.py \
             --excel-report=reports/full-e2e-report.xlsx \
             --suite-name="Full E2E Tests" \
             -q

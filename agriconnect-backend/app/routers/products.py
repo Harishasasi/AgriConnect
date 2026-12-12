@@ -189,7 +189,7 @@ async def get_featured(
     db: AsyncSession = Depends(get_db)
 ):
     # Products harvested in last 3 days
-    return await _fetch_featured(db, lat, lng, order_by="created_at DESC")
+    return await _fetch_featured(db, lat, lng, order_by="p.created_at DESC")
 
 async def _fetch_featured(db: AsyncSession, lat: float, lng: float, order_by: str):
     sql = f"""

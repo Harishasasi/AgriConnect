@@ -275,7 +275,7 @@ async def place_order(
         "prefill": {
             "name": user.name,
             "email": user.email,
-            "contact": user.phone_number
+            "contact": getattr(user, "phone", None)
         }
     }
 

@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-import asyncio
 import os
 import re
 import socket
-import threading
+import subprocess
+import sys
 import time
 from typing import Any, Dict, List
 
 import pytest
-import uvicorn
 
 from tests.e2e_suites.helpers import (
     BACKEND_DIR,
@@ -152,25 +151,48 @@ def web_env(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def optional_selenium_driver():
-    """Start headless Chrome + uvicorn server when ENABLE_SELENIUM=1 (CI); otherwise None."""
+def optional_selenium_driver(tmp_path_factory):
+    """Start headless Chrome + isolated uvicorn subprocess when ENABLE_SELENIUM=1 (CI); otherwise None."""
     if os.getenv("ENABLE_SELENIUM") != "1":
         yield None
         return
 
     from selenium import webdriver
     from selenium.webdriver.common.by import By
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    live_db = tmp_path_factory.mktemp("selenium_live") / "live_selenium.db"
+    # Seed isolated SQLite DB cleanly before starting subprocess uvicorn
+    with ModuleTestEnv(live_db, seed=True, with_admin_login=False):
+        pass
 
     port = _find_free_port()
-    from app.main import app as fastapi_app
+    proc_env = {
+        **os.environ,
+        "DATABASE_URL": f"sqlite+aiosqlite:///{live_db}",
+        "APP_ENV": "testing",
+        "DEBUG": "false",
+    }
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ],
+        cwd=str(BACKEND_DIR),
+        env=proc_env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
-    config = uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_level="error")
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-
-    # Wait until server binds
-    deadline = time.time() + 15.0
+    deadline = time.time() + 20.0
     while time.time() < deadline:
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.5):
@@ -183,6 +205,7 @@ def optional_selenium_driver():
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
     options.add_argument("--disable-gpu")
+    options.add_argument("--remote-debugging-port=0")
     options.add_argument("--window-size=1280,720")
 
     driver = webdriver.Chrome(options=options)
@@ -192,12 +215,16 @@ def optional_selenium_driver():
         driver.find_element(By.NAME, "email").send_keys(TEST_ADMIN_EMAIL)
         driver.find_element(By.NAME, "password").send_keys(TEST_PASSWORD)
         driver.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+        WebDriverWait(driver, 10).until(lambda d: "/api/v1/admin/login" not in d.current_url)
         assert "/api/v1/admin" in driver.current_url
         yield {"driver": driver, "base_url": base_url}
     finally:
         driver.quit()
-        server.should_exit = True
-        thread.join(timeout=5)
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
 
 
 def _resolve_path(path: str, seeded: Dict[str, Any]) -> str:
