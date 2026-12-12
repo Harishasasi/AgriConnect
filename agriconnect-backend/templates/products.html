@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}Product Management{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <span class="kpi-title">Total Products</span>
+        <span class="kpi-value" data-target="{{ stats.total_products }}">{{ stats.total_products }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Active Listings</span>
+        <span class="kpi-value" style="color: var(--color-accent)" data-target="{{ stats.active_products }}">{{ stats.active_products }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Out of Stock</span>
+        <span class="kpi-value" style="color: #E65100" data-target="{{ stats.out_of_stock }}">{{ stats.out_of_stock }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Organic Products</span>
+        <span class="kpi-value" style="color: #2E7D32" data-target="{{ stats.organic_products }}">{{ stats.organic_products }}</span>
+    </div>
+</div>
+
+{% if notice %}
+<div class="alert alert-success">{{ notice }}</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="loading-banner" id="productsLoading" role="status" aria-live="polite" hidden style="display: none;">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="productsLoadingText">Loading products...</span>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title" style="margin-bottom: 4px;">Product Catalog</h3>
+            <span style="font-size: 13px; color: var(--color-text-light);">
+                Showing {{ products | length }} of {{ stats.total_products }} product(s)
+            </span>
+        </div>
+        <a href="/api/v1/admin/products/new" class="btn btn-primary">+ Add Product</a>
+    </div>
+
+    <form method="GET" action="/api/v1/admin/products" class="search-toolbar" id="productFilterForm">
+        <input
+            type="text"
+            name="q"
+            value="{{ search_query }}"
+            class="form-control search-input"
+            placeholder="Search by product name, description, category, or farmer..."
+            aria-label="Search products"
+        >
+        <select
+            name="category_id"
+            class="form-control status-select"
+            aria-label="Filter by category"
+            onchange="showProductsLoading('Filtering by category...'); this.form.submit();"
+        >
+            <option value="" {% if not current_category_id %}selected{% endif %}>All Categories</option>
+            {% for cat in categories %}
+            <option value="{{ cat.id }}" {% if current_category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+            {% endfor %}
+        </select>
+        <select
+            name="status"
+            class="form-control status-select"
+            aria-label="Filter by status"
+            onchange="showProductsLoading('Filtering by status...'); this.form.submit();"
+        >
+            <option value="" {% if not current_status %}selected{% endif %}>All Statuses</option>
+            <option value="active" {% if current_status == 'active' %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if current_status == 'inactive' %}selected{% endif %}>Inactive</option>
+            <option value="out_of_stock" {% if current_status == 'out_of_stock' %}selected{% endif %}>Out of Stock</option>
+            <option value="pending_approval" {% if current_status == 'pending_approval' %}selected{% endif %}>Pending Approval</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Search</button>
+        {% if search_query or current_category_id or current_status %}
+        <a href="/api/v1/admin/products" class="btn btn-outline" onclick="showProductsLoading('Resetting filters...')">Clear</a>
+        {% endif %}
+    </form>
+
+    {% if products %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Farmer / Seller</th>
+                <th>Created</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for product in products %}
+            <tr>
+                <td>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        {% if product.image_url %}
+                        <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-thumb">
+                        {% else %}
+                        <span class="product-thumb-placeholder" aria-hidden="true">{{ (product.name[:1] or '?') | upper }}</span>
+                        {% endif %}
+                        <div>
+                            <a href="/api/v1/admin/products/{{ product.id }}" style="font-weight: 600; color: var(--color-accent); display: block;">
+                                {{ product.name }}
+                            </a>
+                            <span style="font-size: 12px; color: var(--color-text-light);">
+                                {{ "%.2f"|format(product.quantity) }} {{ product.unit }}
+                                {% if product.is_organic %} &middot; Organic{% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </td>
+                <td>{{ product.category_name }}</td>
+                <td style="font-weight: 600;">₹{{ "%.2f"|format(product.price_per_unit) }}/{{ product.unit }}</td>
+                <td>
+                    {% if product.stock_available <= 0 %}
+                    <span class="badge badge-danger">Out of stock</span>
+                    {% else %}
+                    <strong>{{ "%.2f"|format(product.stock_available) }}</strong> {{ product.unit }}
+                    {% endif %}
+                </td>
+                <td>
+                    <div style="font-weight: 500;">{{ product.farmer_name }}</div>
+                    <div style="font-size: 12px; color: var(--color-text-light);">
+                        {{ product.farm_name or product.farmer_location }}
+                    </div>
+                </td>
+                <td style="color: var(--color-text-light);">{{ product.created_at }}</td>
+                <td>
+                    <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+                        {% if product.is_active %}
+                        <span class="badge badge-success">Active</span>
+                        {% else %}
+                        <span class="badge badge-danger">Inactive</span>
+                        {% endif %}
+                        {% if not product.is_approved %}
+                        <span class="badge badge-warning">Unapproved</span>
+                        {% endif %}
+                    </div>
+                </td>
+                <td>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <a href="/api/v1/admin/products/{{ product.id }}" class="btn btn-outline btn-sm">Details</a>
+                        <a href="/api/v1/admin/products/{{ product.id }}/edit" class="btn btn-outline btn-sm">Edit</a>
+                        <form
+                            action="/api/v1/admin/products/{{ product.id }}/toggle-status"
+                            method="POST"
+                            style="margin: 0;"
+                            onsubmit="return handleProductToggle(this, '{{ product.name | e }}', {{ 'true' if product.is_active else 'false' }});"
+                        >
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="next_page" value="list">
+                            <input type="hidden" name="q" value="{{ search_query }}">
+                            <input type="hidden" name="category_id" value="{{ current_category_id or '' }}">
+                            <input type="hidden" name="status_filter" value="{{ current_status }}">
+                            {% if product.is_active %}
+                            <button type="submit" class="btn btn-danger btn-sm">Deactivate</button>
+                            {% else %}
+                            <button type="submit" class="btn btn-primary btn-sm">Activate</button>
+                            {% endif %}
+                        </form>
+                        <button
+                            type="button"
+                            class="btn btn-danger btn-sm"
+                            onclick="openDeleteProductModal('{{ product.id }}', '{{ product.name | e }}')"
+                        >
+                            Delete
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        {% if search_query or current_category_id or current_status %}
+        <h4>No matching products found</h4>
+        <p style="margin-bottom: 16px;">Try adjusting your search query, category, or status filter.</p>
+        <a href="/api/v1/admin/products" class="btn btn-outline">Reset Filters</a>
+        {% else %}
+        <h4>No products in catalog yet</h4>
+        <p style="margin-bottom: 16px;">Products added by farmers or administrators will appear here.</p>
+        <a href="/api/v1/admin/products/new" class="btn btn-primary">+ Add First Product</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- Safe Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteProductModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title" id="deleteModalTitle">Confirm Product Deletion</h3>
+            <span class="modal-close" onclick="closeModal('deleteProductModal')">&times;</span>
+        </div>
+        <p style="font-size: 14px; color: var(--color-text); line-height: 1.5;">
+            Are you sure you want to permanently delete <strong id="deleteProductName">this product</strong>?
+            Products linked to existing orders, reviews, or pre-orders cannot be deleted and should be deactivated instead.
+        </p>
+        <form id="deleteProductForm" method="POST" action="" onsubmit="return handleProductDeleteSubmit(this);">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="next_page" value="list">
+            <div style="margin-top: 24px; display: flex; justify-content: flex-end; gap: 12px;">
+                <button type="button" class="btn btn-outline" onclick="closeModal('deleteProductModal')">Cancel</button>
+                <button type="submit" class="btn btn-danger">Confirm Delete</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    function showProductsLoading(message) {
+        const banner = document.getElementById('productsLoading');
+        const text = document.getElementById('productsLoadingText');
+        if (text && message) text.textContent = message;
+        if (banner) {
+            banner.hidden = false;
+            banner.style.display = 'flex';
+            banner.classList.add('active');
+        }
+    }
+
+    function resetProductsLoading() {
+        const banner = document.getElementById('productsLoading');
+        if (banner) {
+            banner.hidden = true;
+            banner.style.display = 'none';
+            banner.classList.remove('active');
+        }
+        document.querySelectorAll('form[action*="/toggle-status"] button[type="submit"], #deleteProductForm button[type="submit"]').forEach(btn => {
+            btn.disabled = false;
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+            }
+        });
+    }
+
+    function handleProductToggle(form, productName, isActive) {
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            if (!btn.dataset.originalText) btn.dataset.originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = isActive ? 'Deactivating...' : 'Activating...';
+        }
+        showProductsLoading(`${isActive ? 'Deactivating' : 'Activating'} ${productName}...`);
+        return true;
+    }
+
+    function openDeleteProductModal(productId, productName) {
+        document.getElementById('deleteProductForm').action = '/api/v1/admin/products/' + productId + '/delete';
+        document.getElementById('deleteProductName').textContent = productName;
+        openModal('deleteProductModal');
+    }
+
+    function handleProductDeleteSubmit(form) {
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            if (!btn.dataset.originalText) btn.dataset.originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Deleting...';
+        }
+        closeModal('deleteProductModal');
+        showProductsLoading('Deleting product...');
+        return true;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        resetProductsLoading();
+        const filterForm = document.getElementById('productFilterForm');
+        if (filterForm) {
+            filterForm.addEventListener('submit', () => {
+                showProductsLoading('Searching products...');
+            });
+        }
+    });
+    window.addEventListener('pageshow', resetProductsLoading);
+</script>
+{% endblock %}

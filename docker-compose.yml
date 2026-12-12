@@ -1,0 +1,41 @@
+version: '3.9'
+services:
+  # Note: Postgres is commented out because we are using SQLite for the prototype
+  # postgres:
+  #   image: postgres:15-alpine
+  #   environment:
+  #     POSTGRES_DB: agriconnect
+  #     POSTGRES_USER: agriuser
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U agriuser"]
+  #     interval: 10s
+  
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+  
+  backend:
+    build: ./agriconnect-backend
+    depends_on:
+      # postgres: { condition: service_healthy }
+      - redis
+    env_file: ./agriconnect-backend/.env
+    ports:
+      - "8000:8000"
+    environment:
+      # We override REDIS_URL to use the docker service name
+      REDIS_URL: redis://redis:6379
+    volumes:
+      # Mount the backend directory so sqlite database persists locally in the repo
+      - ./agriconnect-backend:/app
+
+volumes:
+  # postgres_data:
+  redis_data:

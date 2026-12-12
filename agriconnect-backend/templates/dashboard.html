@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Overview{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <span class="kpi-title">Active Farmers</span>
+        <span class="kpi-value" data-target="{{ stats.active_farmers }}">{{ stats.active_farmers }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Total Customers</span>
+        <span class="kpi-value" data-target="{{ stats.total_customers }}">{{ stats.total_customers }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Today's Orders</span>
+        <span class="kpi-value" data-target="{{ stats.today_orders }}">{{ stats.today_orders }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Monthly Revenue</span>
+        <span class="kpi-value" style="color: var(--color-accent)">₹<span data-target="{{ stats.monthly_revenue }}">{{ stats.monthly_revenue }}</span></span>
+    </div>
+</div>
+
+{% if stats.pending_farmers > 0 %}
+<div class="alert alert-warning" style="cursor: pointer;" onclick="window.location.href='/api/v1/admin/farmers?status=pending'">
+    <strong>Notice:</strong> You have {{ stats.pending_farmers }} farmers awaiting approval. Click here to review them.
+</div>
+{% endif %}
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+    <!-- Revenue Chart -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Revenue & Orders (Last 30 Days)</h3>
+        </div>
+        <div>
+            <canvas id="revenueChart" height="250"></canvas>
+        </div>
+    </div>
+    
+    <!-- Status Donut -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Order Status</h3>
+        </div>
+        <div>
+            <canvas id="statusChart" height="250"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Orders Table -->
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Recent Orders</h3>
+        <a href="/api/v1/admin/orders" class="btn btn-outline">View All</a>
+    </div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in recent_orders %}
+            <tr>
+                <td style="font-family: monospace;">{{ order.id | string | truncate(11, True, '') }}</td>
+                <td>{{ order.customer_name }}</td>
+                <td style="font-weight: 600;">₹{{ order.final_amount }}</td>
+                <td>
+                    <span class="badge 
+                        {% if order.status == 'delivered' %}badge-success
+                        {% elif order.status == 'cancelled' %}badge-danger
+                        {% else %}badge-info{% endif %}">
+                        {{ order.status }}
+                    </span>
+                </td>
+                <td style="color: var(--color-text-light);">{{ order.created_at }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align: center; color: gray;">No recent orders found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    // Revenue Chart
+    const revCtx = document.getElementById('revenueChart').getContext('2d');
+    new Chart(revCtx, {
+        type: 'line',
+        data: {
+            labels: {{ chart_labels | tojson }},
+            datasets: [{
+                label: 'Revenue (₹)',
+                data: {{ chart_revenue | tojson }},
+                borderColor: '#2E7D32',
+                backgroundColor: 'rgba(46, 125, 50, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    // Status Donut
+    const statusCtx = document.getElementById('statusChart').getContext('2d');
+    new Chart(statusCtx, {
+        type: 'doughnut',
+        data: {
+            labels: {{ donut_labels | tojson }},
+            datasets: [{
+                data: {{ donut_data | tojson }},
+                backgroundColor: ['#1565C0', '#2E7D32', '#E65100', '#C62828', '#8E24AA']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false
+        }
+    });
+</script>
+{% endblock %}

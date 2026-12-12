@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Order Management{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">All Orders</h3>
+    </div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Payment</th>
+                <th>Date</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in orders %}
+            <tr>
+                <td style="font-family: monospace;">{{ order.id | string | truncate(11, True, '') }}</td>
+                <td>{{ order.customer_name }}</td>
+                <td style="font-weight: 600;">₹{{ order.final_amount }}</td>
+                <td>
+                    <span class="badge 
+                        {% if order.status == 'delivered' %}badge-success
+                        {% elif order.status == 'cancelled' %}badge-danger
+                        {% elif order.status == 'placed' %}badge-info
+                        {% else %}badge-warning{% endif %}">
+                        {{ order.status }}
+                    </span>
+                </td>
+                <td>
+                    <span class="badge 
+                        {% if order.payment_status == 'success' %}badge-success
+                        {% elif order.payment_status == 'refunded' %}badge-info
+                        {% elif order.payment_status == 'failed' %}badge-danger
+                        {% else %}badge-warning{% endif %}">
+                        {{ order.payment_status }}
+                    </span>
+                </td>
+                <td style="color: var(--color-text-light);">{{ order.created_at }}</td>
+                <td>
+                    {% if order.status in ['placed', 'preparing', 'packed'] %}
+                    <button class="btn btn-outline" style="font-size: 12px; padding: 4px 8px;" onclick="openAssignModal('{{ order.id }}')">Assign Delivery</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align: center; color: gray;">No orders found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Assign Delivery Modal -->
+<div class="modal-overlay" id="assignModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">Assign Delivery Partner</h3>
+            <span class="modal-close" onclick="closeModal('assignModal')">&times;</span>
+        </div>
+        <form id="assignForm" method="POST" action="">
+            <div class="form-group">
+                <label>Partner Name</label>
+                <input type="text" name="partner_name" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Partner Phone</label>
+                <input type="text" name="partner_phone" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Vehicle Number</label>
+                <input type="text" name="vehicle_number" class="form-control" required>
+            </div>
+            <div style="margin-top: 24px; display: flex; justify-content: flex-end; gap: 12px;">
+                <button type="button" class="btn btn-outline" onclick="closeModal('assignModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Assign Delivery</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    function openAssignModal(orderId) {
+        document.getElementById('assignForm').action = '/api/v1/admin/orders/' + orderId + '/assign-delivery';
+        openModal('assignModal');
+    }
+</script>
+{% endblock %}

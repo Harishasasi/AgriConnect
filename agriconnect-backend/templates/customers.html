@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Management{% endblock %}
+
+{% block content %}
+<div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+    <div class="kpi-card">
+        <span class="kpi-title">Total Customers</span>
+        <span class="kpi-value" data-target="{{ stats.total_customers }}">{{ stats.total_customers }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Active Accounts</span>
+        <span class="kpi-value" style="color: var(--color-accent)" data-target="{{ stats.active_customers }}">{{ stats.active_customers }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Inactive Accounts</span>
+        <span class="kpi-value" style="color: #E65100" data-target="{{ stats.inactive_customers }}">{{ stats.inactive_customers }}</span>
+    </div>
+</div>
+
+{% if notice %}
+<div class="alert alert-success">{{ notice }}</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="loading-banner" id="customersLoading" role="status" aria-live="polite" hidden style="display: none;">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="customersLoadingText">Loading customer records...</span>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Registered Customers</h3>
+        <span style="font-size: 13px; color: var(--color-text-light);">
+            Showing {{ customers | length }} of {{ stats.total_customers }} customer(s)
+        </span>
+    </div>
+
+    <form method="GET" action="/api/v1/admin/customers" class="search-toolbar" id="customerFilterForm">
+        <input
+            type="text"
+            name="q"
+            value="{{ search_query }}"
+            class="form-control search-input"
+            placeholder="Search by name, email, mobile, address, or pincode..."
+            aria-label="Search customers"
+        >
+        <select
+            name="status"
+            class="form-control status-select"
+            aria-label="Filter by account status"
+            onchange="showCustomersLoading('Filtering customers...'); this.form.submit();"
+        >
+            <option value="" {% if not current_status %}selected{% endif %}>All Statuses</option>
+            <option value="active" {% if current_status == 'active' %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if current_status == 'inactive' %}selected{% endif %}>Inactive</option>
+        </select>
+        <button type="submit" class="btn btn-primary">
+            Search
+        </button>
+        {% if search_query or current_status %}
+        <a href="/api/v1/admin/customers" class="btn btn-outline" onclick="showCustomersLoading('Resetting filters...')">
+            Clear
+        </a>
+        {% endif %}
+    </form>
+
+    {% if customers %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Customer</th>
+                <th>Email</th>
+                <th>Mobile</th>
+                <th>Address / Pincode</th>
+                <th>Orders</th>
+                <th>Registered</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for customer in customers %}
+            <tr>
+                <td style="font-weight: 600;">
+                    <a href="/api/v1/admin/customers/{{ customer.id }}" style="color: var(--color-accent);">
+                        {{ customer.name }}
+                    </a>
+                </td>
+                <td>{{ customer.email }}</td>
+                <td style="font-family: monospace;">{{ customer.phone }}</td>
+                <td>
+                    {% if customer.address or customer.pincode %}
+                        {{ customer.address or '-' }}{% if customer.pincode %} ({{ customer.pincode }}){% endif %}
+                    {% else %}
+                        <span style="color: var(--color-text-light);">Not provided</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <strong>{{ customer.order_count }}</strong>
+                    <span style="color: var(--color-text-light); font-size: 12px;">
+                        (₹{{ "%.2f"|format(customer.total_spent) }})
+                    </span>
+                </td>
+                <td style="color: var(--color-text-light);">{{ customer.created_at }}</td>
+                <td>
+                    {% if customer.is_active %}
+                    <span class="badge badge-success">Active</span>
+                    {% else %}
+                    <span class="badge badge-danger">Inactive</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <a href="/api/v1/admin/customers/{{ customer.id }}" class="btn btn-outline btn-sm">
+                            Details
+                        </a>
+                        <form
+                            action="/api/v1/admin/customers/{{ customer.id }}/toggle-status"
+                            method="POST"
+                            style="margin: 0;"
+                            onsubmit="return handleStatusSubmit(this, '{{ customer.name | e }}', {{ 'true' if customer.is_active else 'false' }});"
+                        >
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="next_page" value="list">
+                            <input type="hidden" name="q" value="{{ search_query }}">
+                            <input type="hidden" name="status_filter" value="{{ current_status }}">
+                            {% if customer.is_active %}
+                            <button type="submit" class="btn btn-danger btn-sm">Deactivate</button>
+                            {% else %}
+                            <button type="submit" class="btn btn-primary btn-sm">Activate</button>
+                            {% endif %}
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        {% if search_query or current_status %}
+        <h4>No matching customers found</h4>
+        <p style="margin-bottom: 16px;">Try adjusting your search query or status filter.</p>
+        <a href="/api/v1/admin/customers" class="btn btn-outline">Reset Filters</a>
+        {% else %}
+        <h4>No customers registered yet</h4>
+        <p>Registered customer accounts from the AgriConnect app will appear here.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    function showCustomersLoading(message) {
+        const banner = document.getElementById('customersLoading');
+        const text = document.getElementById('customersLoadingText');
+        if (text && message) text.textContent = message;
+        if (banner) {
+            banner.hidden = false;
+            banner.style.display = 'flex';
+            banner.classList.add('active');
+        }
+    }
+
+    function resetCustomersLoading() {
+        const banner = document.getElementById('customersLoading');
+        if (banner) {
+            banner.hidden = true;
+            banner.style.display = 'none';
+            banner.classList.remove('active');
+        }
+        document.querySelectorAll('form[action*="/toggle-status"] button[type="submit"]').forEach(btn => {
+            btn.disabled = false;
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+            }
+        });
+    }
+
+    function handleStatusSubmit(form, customerName, isActive) {
+        const action = isActive ? 'Deactivating' : 'Activating';
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            if (!btn.dataset.originalText) btn.dataset.originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = isActive ? 'Deactivating...' : 'Activating...';
+        }
+        showCustomersLoading(`${action} account for ${customerName}...`);
+        return true;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        resetCustomersLoading();
+        const filterForm = document.getElementById('customerFilterForm');
+        if (filterForm) {
+            filterForm.addEventListener('submit', () => {
+                showCustomersLoading('Searching customers...');
+            });
+        }
+    });
+    window.addEventListener('pageshow', resetCustomersLoading);
+</script>
+{% endblock %}

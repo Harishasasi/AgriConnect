@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Farmer Management{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Farmers List</h3>
+        <div>
+            <!-- Tabs / Filter stub -->
+            <form method="GET" style="display: flex; gap: 8px;">
+                <select name="status" class="form-control" style="width: 200px;" onchange="this.form.submit()">
+                    <option value="" {% if not current_status %}selected{% endif %}>All Farmers</option>
+                    <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>Pending Approval</option>
+                    <option value="approved" {% if current_status == 'approved' %}selected{% endif %}>Approved</option>
+                    <option value="rejected" {% if current_status == 'rejected' %}selected{% endif %}>Rejected</option>
+                </select>
+            </form>
+        </div>
+    </div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Farm / Village</th>
+                <th>District</th>
+                <th>Mobile</th>
+                <th>Aadhaar</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for farmer in farmers %}
+            <tr>
+                <td style="font-weight: 500;">{{ farmer.name }}</td>
+                <td>{{ farmer.village or '-' }}</td>
+                <td>{{ farmer.district or '-' }}</td>
+                <td>{{ farmer.mobile }}</td>
+                <td style="font-family: monospace;">{{ farmer.aadhaar_number or '-' }}</td>
+                <td>
+                    <span class="badge 
+                        {% if farmer.verification_status == 'approved' %}badge-success
+                        {% elif farmer.verification_status == 'pending' %}badge-warning
+                        {% else %}badge-danger{% endif %}">
+                        {{ farmer.verification_status }}
+                    </span>
+                </td>
+                <td style="display: flex; gap: 8px;">
+                    {% if farmer.verification_status != 'approved' %}
+                    <form action="/api/v1/admin/farmers/{{ farmer.id }}/approve" method="POST" style="margin:0;">
+                        <button type="submit" class="btn btn-primary" style="padding: 4px 8px; font-size: 12px;">Approve ✓</button>
+                    </form>
+                    {% endif %}
+                    {% if farmer.verification_status != 'rejected' %}
+                    <form action="/api/v1/admin/farmers/{{ farmer.id }}/reject" method="POST" style="margin:0;">
+                        <button type="submit" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;">Reject ✗</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align: center; color: gray;">No farmers found in this category.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

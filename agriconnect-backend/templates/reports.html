@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics & Reports{% endblock %}
+
+{% block content %}
+<div class="card" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h3 class="card-title" style="margin: 0;">Business Reports</h3>
+    </div>
+    <div>
+        <a href="/api/v1/admin/reports/export?format=csv" class="btn btn-outline" style="color: var(--color-accent); border-color: var(--color-accent);">Export CSV</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <span class="kpi-title">Total Revenue</span>
+        <span class="kpi-value" style="color: var(--color-accent)">₹{{ stats.total_revenue }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Total Orders</span>
+        <span class="kpi-value">{{ stats.total_orders }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Avg Order Value</span>
+        <span class="kpi-value">₹{{ stats.avg_order_value }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Products Sold</span>
+        <span class="kpi-value">{{ stats.products_sold }}</span>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+    <!-- Revenue Area Chart -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Revenue Trend (YTD)</h3>
+        </div>
+        <div>
+            <canvas id="revenueTrendChart" height="250"></canvas>
+        </div>
+    </div>
+    
+    <!-- Category Bar Chart -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Revenue by Category</h3>
+        </div>
+        <div>
+            <canvas id="categoryChart" height="250"></canvas>
+        </div>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+    <!-- Top Products -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Top Products</h3>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Units Sold</th>
+                    <th>Revenue</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in top_products %}
+                <tr>
+                    <td>{{ product.name }}</td>
+                    <td>{{ product.units_sold }}</td>
+                    <td style="color: var(--color-accent); font-weight: 600;">₹{{ product.revenue }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" style="text-align: center; color: gray;">No data available</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- Top Farmers -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Top Farmers</h3>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Farmer</th>
+                    <th>District</th>
+                    <th>Total Sales</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for farmer in top_farmers %}
+                <tr>
+                    <td>{{ farmer.name }}</td>
+                    <td>{{ farmer.district }}</td>
+                    <td style="color: var(--color-accent); font-weight: 600;">₹{{ farmer.revenue }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" style="text-align: center; color: gray;">No data available</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    // Revenue Trend Chart
+    const trendCtx = document.getElementById('revenueTrendChart').getContext('2d');
+    new Chart(trendCtx, {
+        type: 'line',
+        data: {
+            labels: {{ chart_labels | tojson }},
+            datasets: [{
+                label: 'Revenue (₹)',
+                data: {{ chart_revenue | tojson }},
+                borderColor: '#1565C0',
+                backgroundColor: 'rgba(21, 101, 192, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+        }
+    });
+
+    // Category Bar Chart
+    const catCtx = document.getElementById('categoryChart').getContext('2d');
+    new Chart(catCtx, {
+        type: 'bar',
+        data: {
+            labels: {{ cat_labels | tojson }},
+            datasets: [{
+                label: 'Revenue by Category',
+                data: {{ cat_revenue | tojson }},
+                backgroundColor: '#2E7D32',
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+</script>
+{% endblock %}

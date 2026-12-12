@@ -1,0 +1,55 @@
+# Environments & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+google-services.json
+**/serviceAccountKey*.json
+
+# Databases
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Python & Virtual Environments
+venv/
+venv_old*/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Reports & Artifacts
+/agriconnect-backend/reports/
+*.xlsx
+!docs/*.xlsx
+
+# Android / Gradle / IDE
+agriconnect-android/.gradle/
+agriconnect-android/build/
+agriconnect-android/app/build/
+agriconnect-android/local.properties
+agriconnect-android/.idea/
+agriconnect-android/wrapper/dists/
+*.apk
+*.aab
+*.iml
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
+# Additional local secrets and generated files
+**/.env
+**/local.properties
+**/venv/
+**/.venv/
+**/node_modules/
+**/.gradle/
+**/build/
+*.log

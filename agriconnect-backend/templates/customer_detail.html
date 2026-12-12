@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Details{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 16px;">
+    <a href="/api/v1/admin/customers" class="btn btn-outline">&larr; Back to Customers</a>
+</div>
+
+{% if notice %}
+<div class="alert alert-success">{{ notice }}</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="loading-banner" id="detailLoading" role="status" aria-live="polite" hidden style="display: none;">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="detailLoadingText">Updating customer account...</span>
+</div>
+
+{% if customer %}
+<div class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+    <div>
+        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
+            <h2 style="font-size: 22px; color: var(--color-primary); margin: 0;">{{ customer.name }}</h2>
+            {% if customer.is_active %}
+            <span class="badge badge-success">Active</span>
+            {% else %}
+            <span class="badge badge-danger">Inactive</span>
+            {% endif %}
+        </div>
+        <div style="font-size: 13px; color: var(--color-text-light); font-family: monospace;">
+            ID: {{ customer.id }}
+        </div>
+    </div>
+    <form
+        action="/api/v1/admin/customers/{{ customer.id }}/toggle-status"
+        method="POST"
+        style="margin: 0;"
+        onsubmit="return handleDetailStatusSubmit(this, {{ 'true' if customer.is_active else 'false' }});"
+    >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next_page" value="detail">
+        {% if customer.is_active %}
+        <button type="submit" class="btn btn-danger">Deactivate Account</button>
+        {% else %}
+        <button type="submit" class="btn btn-primary">Activate Account</button>
+        {% endif %}
+    </form>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <span class="kpi-title">Total Orders</span>
+        <span class="kpi-value" data-target="{{ order_summary.total_orders }}">{{ order_summary.total_orders }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Total Spent</span>
+        <span class="kpi-value" style="color: var(--color-accent)">₹<span data-target="{{ order_summary.total_spent | int }}">{{ "%.2f"|format(order_summary.total_spent) }}</span></span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Cart Items</span>
+        <span class="kpi-value" data-target="{{ order_summary.cart_items }}">{{ order_summary.cart_items }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Pre-Orders</span>
+        <span class="kpi-value" data-target="{{ order_summary.pre_orders }}">{{ order_summary.pre_orders }}</span>
+    </div>
+</div>
+
+<div class="detail-grid">
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h3 class="card-title">Registration &amp; Contact</h3>
+        </div>
+        <div class="info-list">
+            <div class="info-row">
+                <span class="info-label">Full Name</span>
+                <span class="info-value">{{ customer.name }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Email Address</span>
+                <span class="info-value">{{ customer.email }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Mobile Number</span>
+                <span class="info-value" style="font-family: monospace;">{{ customer.phone }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Account Status</span>
+                <span class="info-value">{{ "Active (Verified)" if customer.is_active else "Inactive / Deactivated" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Push Notifications</span>
+                <span class="info-value">{{ "Registered" if customer.has_fcm_token else "Not registered" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Registered At</span>
+                <span class="info-value">{{ customer.created_at }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Last Updated</span>
+                <span class="info-value">{{ customer.updated_at }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h3 class="card-title">Address &amp; Location</h3>
+        </div>
+        <div class="info-list">
+            <div class="info-row">
+                <span class="info-label">Address</span>
+                <span class="info-value">{{ customer.address or "Not provided" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Pincode</span>
+                <span class="info-value">{{ customer.pincode or "Not provided" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Latitude</span>
+                <span class="info-value">{{ customer.latitude if customer.latitude is not none else "Not provided" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Longitude</span>
+                <span class="info-value">{{ customer.longitude if customer.longitude is not none else "Not provided" }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Order History</h3>
+        <span style="font-size: 13px; color: var(--color-text-light);">{{ orders | length }} order(s)</span>
+    </div>
+
+    {% if orders %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>Amount</th>
+                <th>Order Status</th>
+                <th>Payment</th>
+                <th>Delivery Address</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in orders %}
+            <tr>
+                <td style="font-family: monospace;">{{ order.id | string | truncate(11, True, '') }}</td>
+                <td style="font-weight: 600;">₹{{ "%.2f"|format(order.final_amount) }}</td>
+                <td>
+                    <span class="badge
+                        {% if order.status == 'delivered' %}badge-success
+                        {% elif order.status == 'cancelled' %}badge-danger
+                        {% elif order.status == 'placed' %}badge-info
+                        {% else %}badge-warning{% endif %}">
+                        {{ order.status }}
+                    </span>
+                </td>
+                <td>
+                    <span class="badge
+                        {% if order.payment_status == 'success' %}badge-success
+                        {% elif order.payment_status == 'refunded' %}badge-info
+                        {% elif order.payment_status == 'failed' %}badge-danger
+                        {% else %}badge-warning{% endif %}">
+                        {{ order.payment_status }}
+                    </span>
+                </td>
+                <td>{{ order.delivery_address }}</td>
+                <td style="color: var(--color-text-light);">{{ order.created_at }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <h4>No orders placed yet</h4>
+        <p>This customer has not placed any orders.</p>
+    </div>
+    {% endif %}
+</div>
+{% else %}
+<div class="card empty-state">
+    <h4>Unable to display customer</h4>
+    <p style="margin-bottom: 16px;">{{ error or "The requested customer record could not be loaded." }}</p>
+    <a href="/api/v1/admin/customers" class="btn btn-primary">Return to Customers List</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    function resetDetailLoading() {
+        const banner = document.getElementById('detailLoading');
+        if (banner) {
+            banner.hidden = true;
+            banner.style.display = 'none';
+            banner.classList.remove('active');
+        }
+        document.querySelectorAll('form[action*="/toggle-status"] button[type="submit"]').forEach(btn => {
+            btn.disabled = false;
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+            }
+        });
+    }
+
+    function handleDetailStatusSubmit(form, isActive) {
+        const banner = document.getElementById('detailLoading');
+        const text = document.getElementById('detailLoadingText');
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            if (!btn.dataset.originalText) btn.dataset.originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = isActive ? 'Deactivating...' : 'Activating...';
+        }
+        if (text) text.textContent = isActive ? 'Deactivating customer account...' : 'Activating customer account...';
+        if (banner) {
+            banner.hidden = false;
+            banner.style.display = 'flex';
+            banner.classList.add('active');
+        }
+        return true;
+    }
+
+    document.addEventListener('DOMContentLoaded', resetDetailLoading);
+    window.addEventListener('pageshow', resetDetailLoading);
+</script>
+{% endblock %}

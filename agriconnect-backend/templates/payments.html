@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Payments Management{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <span class="kpi-title">Total Payments</span>
+        <span class="kpi-value" data-target="{{ stats.total_payments }}">{{ stats.total_payments }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Successful Volume</span>
+        <span class="kpi-value" style="color: var(--color-accent)">₹{{ "%.2f"|format(stats.successful_volume) }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Pending Payments</span>
+        <span class="kpi-value" style="color: #E65100" data-target="{{ stats.pending_count }}">{{ stats.pending_count }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Failed / Refunded</span>
+        <span class="kpi-value" style="color: #C62828" data-target="{{ stats.failed_refunded_count }}">{{ stats.failed_refunded_count }}</span>
+    </div>
+</div>
+
+{% if notice %}
+<div class="alert alert-success">{{ notice }}</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="loading-banner" id="paymentsLoading" role="status" aria-live="polite" hidden style="display: none;">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="paymentsLoadingText">Loading payment records...</span>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title" style="margin-bottom: 4px;">Payment Transactions</h3>
+            <span style="font-size: 13px; color: var(--color-text-light);">
+                Showing {{ payments | length }} of {{ stats.total_payments }} payment record(s)
+            </span>
+        </div>
+    </div>
+
+    <form method="GET" action="/api/v1/admin/payments" class="search-toolbar" id="paymentFilterForm">
+        <input
+            type="text"
+            name="q"
+            value="{{ search_query }}"
+            class="form-control search-input"
+            placeholder="Search by transaction ID, order ID, customer name, email, or phone..."
+            aria-label="Search payments"
+        >
+        <select
+            name="status"
+            class="form-control status-select"
+            aria-label="Filter by payment status"
+            onchange="showPaymentsLoading('Filtering by status...'); this.form.submit();"
+        >
+            <option value="" {% if not current_status %}selected{% endif %}>All Statuses</option>
+            {% for opt in status_options %}
+            <option value="{{ opt }}" {% if current_status == opt %}selected{% endif %}>{{ opt | capitalize }}</option>
+            {% endfor %}
+        </select>
+        <select
+            name="method"
+            class="form-control status-select"
+            aria-label="Filter by payment method"
+            onchange="showPaymentsLoading('Filtering by method...'); this.form.submit();"
+        >
+            <option value="" {% if not current_method %}selected{% endif %}>All Methods</option>
+            {% for opt in method_options %}
+            <option value="{{ opt }}" {% if current_method == opt %}selected{% endif %}>{{ opt | upper }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary">Search</button>
+        {% if search_query or current_status or current_method %}
+        <a href="/api/v1/admin/payments" class="btn btn-outline" onclick="showPaymentsLoading('Resetting filters...')">Clear</a>
+        {% endif %}
+    </form>
+
+    {% if payments %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Transaction / Gateway Ref</th>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Method</th>
+                <th>Status</th>
+                <th>Payment Date</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for payment in payments %}
+            <tr>
+                <td>
+                    <a href="/api/v1/admin/payments/{{ payment.id }}" style="font-family: monospace; font-weight: 600; color: var(--color-accent); display: block;">
+                        {{ payment.transaction_id }}
+                    </a>
+                    <span style="font-size: 11px; color: var(--color-text-light);">
+                        {% if payment.has_gateway_payment_id %}Razorpay Payment ID{% else %}Gateway Order Ref{% endif %}
+                    </span>
+                </td>
+                <td style="font-family: monospace;">{{ payment.order_id | truncate(11, True, '') }}</td>
+                <td>
+                    <a href="/api/v1/admin/customers/{{ payment.customer_id }}" style="font-weight: 600; color: var(--color-primary); display: block;">
+                        {{ payment.customer_name }}
+                    </a>
+                    <span style="font-size: 12px; color: var(--color-text-light);">
+                        {{ payment.customer_phone }} &middot; {{ payment.customer_email }}
+                    </span>
+                </td>
+                <td style="font-weight: 600;">₹{{ "%.2f"|format(payment.amount) }}</td>
+                <td>
+                    {% if payment.method %}
+                    <span class="badge badge-info">{{ payment.method | upper }}</span>
+                    {% else %}
+                    <span style="color: var(--color-text-light); font-size: 13px;">Not set</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="badge
+                        {% if payment.status == 'success' %}badge-success
+                        {% elif payment.status == 'pending' %}badge-warning
+                        {% elif payment.status == 'refunded' %}badge-info
+                        {% else %}badge-danger{% endif %}">
+                        {{ payment.status }}
+                    </span>
+                </td>
+                <td style="color: var(--color-text-light);">
+                    {% if payment.paid_at %}
+                    <div>{{ payment.paid_at }}</div>
+                    <div style="font-size: 11px;">Paid</div>
+                    {% else %}
+                    <div>{{ payment.created_at }}</div>
+                    <div style="font-size: 11px;">Created</div>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="/api/v1/admin/payments/{{ payment.id }}" class="btn btn-outline btn-sm">Details</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        {% if search_query or current_status or current_method %}
+        <h4>No matching payments found</h4>
+        <p style="margin-bottom: 16px;">Try adjusting your search query, status, or payment method filter.</p>
+        <a href="/api/v1/admin/payments" class="btn btn-outline">Reset Filters</a>
+        {% else %}
+        <h4>No payment records yet</h4>
+        <p>Payment transactions generated by customer orders will appear here.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    function showPaymentsLoading(message) {
+        const banner = document.getElementById('paymentsLoading');
+        const text = document.getElementById('paymentsLoadingText');
+        if (text && message) text.textContent = message;
+        if (banner) {
+            banner.hidden = false;
+            banner.style.display = 'flex';
+            banner.classList.add('active');
+        }
+    }
+
+    function resetPaymentsLoading() {
+        const banner = document.getElementById('paymentsLoading');
+        if (banner) {
+            banner.hidden = true;
+            banner.style.display = 'none';
+            banner.classList.remove('active');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        resetPaymentsLoading();
+        const filterForm = document.getElementById('paymentFilterForm');
+        if (filterForm) {
+            filterForm.addEventListener('submit', () => {
+                showPaymentsLoading('Searching payment records...');
+            });
+        }
+    });
+    window.addEventListener('pageshow', resetPaymentsLoading);
+</script>
+{% endblock %}

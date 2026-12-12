@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriConnect Admin</title>
+    <link rel="stylesheet" href="/static/css/admin.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            🌱 AgriConnect
+        </div>
+        <div class="sidebar-nav">
+            <a href="/api/v1/admin/" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="/api/v1/admin/farmers" class="nav-item {% if active_page == 'farmers' %}active{% endif %}">Farmers</a>
+            <a href="/api/v1/admin/customers" class="nav-item {% if active_page == 'customers' %}active{% endif %}">Customers</a>
+            <a href="/api/v1/admin/products" class="nav-item {% if active_page == 'products' %}active{% endif %}">Products</a>
+            <a href="/api/v1/admin/orders" class="nav-item {% if active_page == 'orders' %}active{% endif %}">Orders</a>
+            <a href="/api/v1/admin/payments" class="nav-item {% if active_page == 'payments' %}active{% endif %}">Payments</a>
+            <a href="/api/v1/admin/reports" class="nav-item {% if active_page == 'reports' %}active{% endif %}">Reports</a>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main">
+        <!-- Topbar -->
+        <div class="topbar">
+            <div class="topbar-title">
+                {% block title %}Dashboard{% endblock %}
+            </div>
+            <div class="topbar-actions">
+                <span style="font-weight: 500; font-size: 14px; color: var(--color-text-light);">Admin</span>
+                <form action="/api/v1/admin/logout" method="POST" style="margin: 0; display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-logout">Logout</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Content -->
+        <div class="content">
+            {% block content %}
+            {% endblock %}
+        </div>
+    </div>
+
+    {% block scripts %}
+    <script>
+        // Utilities
+        function openModal(id) {
+            document.getElementById(id).classList.add('active');
+        }
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+        
+        // Animated Counter
+        function animateValue(obj, start, end, duration) {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                obj.innerHTML = Math.floor(progress * (end - start) + start);
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            document.querySelectorAll('.kpi-value').forEach(el => {
+                const target = parseInt(el.getAttribute('data-target') || 0);
+                if (target > 0) {
+                    animateValue(el, 0, target, 1500);
+                }
+            });
+        });
+    </script>
+    {% endblock %}
+</body>
+</html>

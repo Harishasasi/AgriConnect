@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title %}Payment Details{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <a href="/api/v1/admin/payments" class="btn btn-outline">&larr; Back to Payments</a>
+    {% if payment and payment.eligible_for_refund %}
+        {% if payment.can_refund %}
+        <button type="button" class="btn btn-danger" onclick="openModal('refundPaymentModal')">Issue Refund via Razorpay</button>
+        {% else %}
+        <span class="badge badge-warning">Gateway keys not configured for live refunds</span>
+        {% endif %}
+    {% endif %}
+</div>
+
+{% if notice %}
+<div class="alert alert-success">{{ notice }}</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="loading-banner" id="paymentDetailLoading" role="status" aria-live="polite" hidden style="display: none;">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="paymentDetailLoadingText">Processing refund request...</span>
+</div>
+
+{% if payment %}
+<div class="card">
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px;">
+        <h2 style="font-size: 22px; color: var(--color-primary); margin: 0;">
+            Payment {{ payment.razorpay_payment_id or payment.razorpay_order_id or payment.id }}
+        </h2>
+        <span class="badge
+            {% if payment.status == 'success' %}badge-success
+            {% elif payment.status == 'pending' %}badge-warning
+            {% elif payment.status == 'refunded' %}badge-info
+            {% else %}badge-danger{% endif %}">
+            {{ payment.status }}
+        </span>
+    </div>
+    <div style="font-size: 13px; color: var(--color-text-light); font-family: monospace;">
+        Payment Record ID: {{ payment.id }}
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <span class="kpi-title">Payment Amount</span>
+        <span class="kpi-value" style="color: var(--color-accent)">₹{{ "%.2f"|format(payment.amount) }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Order Final Amount</span>
+        <span class="kpi-value">₹{{ "%.2f"|format(order.final_amount) }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Payment Method</span>
+        <span class="kpi-value" style="font-size: 22px;">{{ (payment.method | upper) if payment.method else "Not set" }}</span>
+    </div>
+    <div class="kpi-card">
+        <span class="kpi-title">Order Status</span>
+        <span class="kpi-value" style="font-size: 22px; text-transform: capitalize;">{{ order.status }}</span>
+    </div>
+</div>
+
+<div class="detail-grid">
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h3 class="card-title">Transaction &amp; Gateway Info</h3>
+        </div>
+        <div class="info-list">
+            <div class="info-row">
+                <span class="info-label">Payment ID</span>
+                <span class="info-value" style="font-family: monospace;">{{ payment.id }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Razorpay Payment ID</span>
+                <span class="info-value" style="font-family: monospace;">{{ payment.razorpay_payment_id or "Not recorded" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Razorpay Order ID</span>
+                <span class="info-value" style="font-family: monospace;">{{ payment.razorpay_order_id or "Not recorded" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Payment Method</span>
+                <span class="info-value">{{ (payment.method | upper) if payment.method else "Not set" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Gateway Status</span>
+                <span class="info-value" style="text-transform: capitalize;">{{ payment.status }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Paid At</span>
+                <span class="info-value">{{ payment.paid_at or "Not paid yet" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Created At</span>
+                <span class="info-value">{{ payment.created_at }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h3 class="card-title">Order &amp; Customer Info</h3>
+        </div>
+        <div class="info-list">
+            <div class="info-row">
+                <span class="info-label">Customer</span>
+                <span class="info-value">
+                    <a href="/api/v1/admin/customers/{{ customer.id }}" style="color: var(--color-accent);">
+                        {{ customer.name }}
+                    </a>
+                </span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Customer Email</span>
+                <span class="info-value">{{ customer.email }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Customer Mobile</span>
+                <span class="info-value" style="font-family: monospace;">{{ customer.phone }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Order ID</span>
+                <span class="info-value" style="font-family: monospace;">{{ order.id }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Order Breakdown</span>
+                <span class="info-value">
+                    Items ₹{{ "%.2f"|format(order.total_amount) }} + Delivery ₹{{ "%.2f"|format(order.delivery_charge) }} + GST ₹{{ "%.2f"|format(order.gst_amount) }}
+                    {% if order.discount_amount > 0 %}- Disc ₹{{ "%.2f"|format(order.discount_amount) }}{% endif %}
+                </span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Order Payment Status</span>
+                <span class="info-value">
+                    <span class="badge
+                        {% if order.payment_status == 'success' %}badge-success
+                        {% elif order.payment_status == 'refunded' %}badge-info
+                        {% elif order.payment_status == 'failed' %}badge-danger
+                        {% else %}badge-warning{% endif %}">
+                        {{ order.payment_status }}
+                    </span>
+                </span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Delivery Address</span>
+                <span class="info-value">{{ order.delivery_address }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Order Items</h3>
+        <span style="font-size: 13px; color: var(--color-text-light);">{{ order_items | length }} item(s)</span>
+    </div>
+    {% if order_items %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Product</th>
+                <th>Farmer</th>
+                <th>Quantity</th>
+                <th>Unit Price</th>
+                <th>Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in order_items %}
+            <tr>
+                <td style="font-weight: 600;">
+                    <a href="/api/v1/admin/products/{{ item.product_id }}" style="color: var(--color-accent);">
+                        {{ item.product_name }}
+                    </a>
+                </td>
+                <td>{{ item.farmer_name }}</td>
+                <td>{{ "%.2f"|format(item.quantity) }} {{ item.unit }}</td>
+                <td>₹{{ "%.2f"|format(item.unit_price) }}</td>
+                <td style="font-weight: 600;">₹{{ "%.2f"|format(item.subtotal) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <h4>No order items recorded</h4>
+        <p>No line items are linked to this order.</p>
+    </div>
+    {% endif %}
+</div>
+
+{% if payment.can_refund %}
+<div class="modal-overlay" id="refundPaymentModal" role="dialog" aria-modal="true" aria-labelledby="refundModalTitle">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title" id="refundModalTitle">Confirm Razorpay Refund</h3>
+            <span class="modal-close" onclick="closeModal('refundPaymentModal')">&times;</span>
+        </div>
+        <p style="font-size: 14px; color: var(--color-text); line-height: 1.5;">
+            Issue a full refund of <strong>₹{{ "%.2f"|format(payment.amount) }}</strong> via Razorpay for transaction
+            <span style="font-family: monospace;">{{ payment.razorpay_payment_id }}</span>?
+        </p>
+        <form action="/api/v1/admin/payments/{{ payment.id }}/refund" method="POST" onsubmit="return handleRefundSubmit(this);">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div style="margin-top: 24px; display: flex; justify-content: flex-end; gap: 12px;">
+                <button type="button" class="btn btn-outline" onclick="closeModal('refundPaymentModal')">Cancel</button>
+                <button type="submit" class="btn btn-danger">Confirm Refund</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% else %}
+<div class="card empty-state">
+    <h4>Unable to display payment</h4>
+    <p style="margin-bottom: 16px;">{{ error or "The requested payment record could not be loaded." }}</p>
+    <a href="/api/v1/admin/payments" class="btn btn-primary">Return to Payments List</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    function resetPaymentDetailLoading() {
+        const banner = document.getElementById('paymentDetailLoading');
+        if (banner) {
+            banner.hidden = true;
+            banner.style.display = 'none';
+            banner.classList.remove('active');
+        }
+        document.querySelectorAll('form[action*="/refund"] button[type="submit"]').forEach(btn => {
+            btn.disabled = false;
+            if (btn.dataset.originalText) btn.textContent = btn.dataset.originalText;
+        });
+    }
+
+    function handleRefundSubmit(form) {
+        const banner = document.getElementById('paymentDetailLoading');
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            if (!btn.dataset.originalText) btn.dataset.originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+        }
+        closeModal('refundPaymentModal');
+        if (banner) {
+            banner.hidden = false;
+            banner.style.display = 'flex';
+            banner.classList.add('active');
+        }
+        return true;
+    }
+
+    document.addEventListener('DOMContentLoaded', resetPaymentDetailLoading);
+    window.addEventListener('pageshow', resetPaymentDetailLoading);
+</script>
+{% endblock %}
